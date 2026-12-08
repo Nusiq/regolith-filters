@@ -1,0 +1,230 @@
+{
+	"$schema": "http://json-schema.org/draft-07/schema#",
+	"title": "Molang IK Rig Configuration",
+	"description": "Configuration for the bake_ik Regolith filter to bake constantly-evaluated Bedrock Molang IK constraints into an entity.",
+	"type": "object",
+	"additionalProperties": false,
+	"required": ["namespace", "entity", "geometry", "entityFile", "chains"],
+	"properties": {
+		"$schema": {
+			"type": "string",
+			"description": "Path or URL to the JSON Schema file for .ik.json validation."
+		},
+		"namespace": {
+			"type": "string",
+			"minLength": 1,
+			"description": "Namespace used in generated animation and controller identifiers (e.g. \"my_pack\" -> \"animation.my_pack.<entity>.ik_solve.<chain>\")."
+		},
+		"entity": {
+			"type": "string",
+			"minLength": 1,
+			"description": "Entity short name used for default output filenames and animation/controller identifiers (e.g. \"humanoid\")."
+		},
+		"geometry": {
+			"type": "string",
+			"minLength": 1,
+			"description": "Path to the Bedrock .geo.json file (relative to this .ik.json config by default, or starting with : for Regolith's root, e.g. :RP/...)."
+		},
+		"geometryId": {
+			"type": "string",
+			"minLength": 1,
+			"description": "Geometry identifier to select when .geo.json defines multiple geometries."
+		},
+		"entityFile": {
+			"type": "string",
+			"minLength": 1,
+			"description": "Client entity JSON path to patch in place (relative to this config by default, or starting with : for Regolith's root, e.g. :RP/...)."
+		},
+		"animationOutput": {
+			"type": "string",
+			"minLength": 1,
+			"description": "Output IK animation file path (relative to this config by default, or starting with : for Regolith's root; default: \"<entity>.ik.animation.json\")."
+		},
+		"controllerOutput": {
+			"type": "string",
+			"minLength": 1,
+			"description": "Output IK animation controller file path (relative to this config by default, or starting with : for Regolith's root; default: \"<entity>.ik.rp_ac.json\")."
+		},
+		"chains": {
+			"type": "array",
+			"minItems": 1,
+			"description": "Ordered list of IK chains to bake onto this entity.",
+			"items": {
+				"$ref": "#/definitions/IkChainConfig"
+			}
+		}
+	},
+	"definitions": {
+		"IkAxis": {
+			"type": "string",
+			"enum": ["x", "y", "z"],
+			"description": "Euler rotation axis name."
+		},
+		"Vec3": {
+			"type": "array",
+			"items": {
+				"type": "number"
+			},
+			"minItems": 3,
+			"maxItems": 3,
+			"description": "3D vector [x, y, z] in Bedrock model pixel units."
+		},
+		"AngleRange": {
+			"type": "array",
+			"items": {
+				"type": "number"
+			},
+			"minItems": 2,
+			"maxItems": 2,
+			"description": "Euler angle limits [min, max] in degrees."
+		},
+		"IkBoneConstraint": {
+			"type": "object",
+			"additionalProperties": false,
+			"description": "Rotation axis and angle clamp constraints for a single bone in an IK chain.",
+			"properties": {
+				"axes": {
+					"type": "array",
+					"items": {
+						"$ref": "#/definitions/IkAxis"
+					},
+					"minItems": 1,
+					"maxItems": 3,
+					"uniqueItems": true,
+					"description": "Allowed rotation axes for this bone (defaults to [\"x\", \"y\", \"z\"])."
+				},
+				"limits": {
+					"type": "object",
+					"additionalProperties": false,
+					"description": "Per-axis Euler angle limits in degrees [min, max].",
+					"properties": {
+						"x": {
+							"$ref": "#/definitions/AngleRange"
+						},
+						"y": {
+							"$ref": "#/definitions/AngleRange"
+						},
+						"z": {
+							"$ref": "#/definitions/AngleRange"
+						}
+					}
+				}
+			}
+		},
+		"IkBoneSpec": {
+			"oneOf": [
+				{
+					"type": "string",
+					"minLength": 1,
+					"description": "Unconstrained bone name in the geometry skeleton."
+				},
+				{
+					"type": "object",
+					"additionalProperties": false,
+					"required": ["name"],
+					"description": "Bone entry with inline rotation constraints.",
+					"properties": {
+						"name": {
+							"type": "string",
+							"minLength": 1,
+							"description": "Bone name in the geometry skeleton."
+						},
+						"constraint": {
+							"$ref": "#/definitions/IkBoneConstraint"
+						}
+					}
+				}
+			]
+		},
+		"IkChainConfig": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["name", "bones", "target"],
+			"description": "Single parent-child IK chain driving a limb or tentacle toward a target bone.",
+			"properties": {
+				"name": {
+					"type": "string",
+					"minLength": 1,
+					"description": "Short chain identifier used in variable and animation names (e.g. \"right_arm\")."
+				},
+				"bones": {
+					"type": "array",
+					"minItems": 2,
+					"description": "Ordered root-to-tip list of direct parent->child bones driven by this chain.",
+					"items": {
+						"$ref": "#/definitions/IkBoneSpec"
+					}
+				},
+				"endEffector": {
+					"type": "string",
+					"minLength": 1,
+					"description": "Child bone or locator on the last chain bone marking the solved tip. Auto-detected if omitted and tipOffset is unset."
+				},
+				"tipOffset": {
+					"$ref": "#/definitions/Vec3",
+					"description": "Explicit rest-space offset [x, y, z] from the last bone's pivot when no endEffector is given."
+				},
+				"target": {
+					"type": "string",
+					"minLength": 1,
+					"description": "Geometry bone whose live animated position acts as the IK goal."
+				},
+				"poleTarget": {
+					"type": "string",
+					"minLength": 1,
+					"description": "Optional geometry bone whose live position controls the elbow/knee bend plane."
+				},
+				"poleAngle": {
+					"type": "number",
+					"default": 0,
+					"description": "Roll offset around the root->target chord axis in degrees."
+				},
+				"constraints": {
+					"type": "object",
+					"description": "Optional per-bone constraints keyed by bone name (merged with inline bone constraints).",
+					"additionalProperties": {
+						"$ref": "#/definitions/IkBoneConstraint"
+					}
+				},
+				"solver": {
+					"type": "string",
+					"enum": ["auto", "analytic_2bone", "fabrik", "ccd"],
+					"default": "auto",
+					"description": "Solver algorithm: \"auto\" selects analytic_2bone for 2-bone chains, or ccd/fabrik for >=3 bones."
+				},
+				"iterations": {
+					"type": "integer",
+					"minimum": 1,
+					"description": "Iteration count for iterative solvers (FABRIK default: 8, CCD default: 10)."
+				},
+				"enableCondition": {
+					"type": "string",
+					"minLength": 1,
+					"description": "Molang condition enabling this IK chain (default: \"v.ik_<chain>_enabled\")."
+				},
+				"defaultEnabled": {
+					"type": "boolean",
+					"default": true,
+					"description": "Initial controller state and default value for v.ik_<chain>_enabled."
+				},
+				"blendTransition": {
+					"type": "number",
+					"minimum": 0,
+					"default": 0.15,
+					"description": "Animation controller cross-fade duration in seconds."
+				},
+				"overridePreviousAnimation": {
+					"type": "boolean",
+					"default": true,
+					"description": "Whether the IK solve animation overrides lower-priority animations on IK bones."
+				},
+				"targetSource": {
+					"type": "string",
+					"enum": ["bone", "variables"],
+					"default": "bone",
+					"description": "\"bone\" captures live target/pole animation offsets via Bedrock `this`; \"variables\" reads v.ik_<chain>_tx/ty/tz directly."
+				}
+			}
+		}
+	}
+}

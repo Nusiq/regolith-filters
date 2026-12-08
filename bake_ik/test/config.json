@@ -1,0 +1,43 @@
+{
+	"$schema": "https://raw.githubusercontent.com/Bedrock-OSS/regolith-schemas/main/config/v1.7.json",
+	"author": "Nusiq",
+	"name": "bake_ik_test",
+	"packs": {
+		"behaviorPack": "./packs/BP",
+		"resourcePack": "./packs/RP"
+	},
+	"regolith": {
+		"dataPath": "./data",
+		"filterDefinitions": {
+			"bake_ik": {
+				"runWith": "deno",
+				"script": "../main.ts"
+			},
+			"filter_tester": {
+				"url": "github.com/Bedrock-OSS/regolith-filters",
+				"version": "1.0.0"
+			}
+		},
+		"formatVersion": "1.7.0",
+		"profiles": {
+			"default": {
+				"export": {
+					"target": "exact",
+					"bpPath": "./build/BP",
+					"rpPath": "./build/RP"
+				},
+				"filters": [
+					{
+						"filter": "bake_ik"
+					},
+					{
+						"filter": "filter_tester",
+						"settings": {
+							"errors_stop_execution": true
+						}
+					}
+				]
+			}
+		}
+	}
+}

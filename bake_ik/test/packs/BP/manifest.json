@@ -1,0 +1,17 @@
+{
+	"format_version": 2,
+	"header": {
+		"name": "bake_ik Behavior Pack",
+		"description": "Behavior pack of the bake_ik test project",
+		"uuid": "9a42d990-4f2e-4bcf-8885-d2fdece0a47f",
+		"version": [1, 0, 0],
+		"min_engine_version": [1, 21, 0]
+	},
+	"modules": [
+		{
+			"type": "data",
+			"uuid": "5be3ef07-493e-4b91-95ba-fb7d9d4c9f18",
+			"version": [1, 0, 0]
+		}
+	]
+}

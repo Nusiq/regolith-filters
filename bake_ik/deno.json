@@ -1,0 +1,5 @@
+{
+	"tasks": {
+		"test": "deno test --config test/deno.json --allow-read --allow-env test/main.test.ts && cd test && regolith run"
+	}
+}

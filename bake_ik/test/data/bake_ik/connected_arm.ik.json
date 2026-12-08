@@ -1,0 +1,22 @@
+{
+	"$schema": "../../../data/ik.schema.json",
+	"namespace": "test",
+	"entity": "connected_arm",
+	"geometry": ":RP/models/entity/connected_arm.geo.json",
+	"entityFile": ":RP/entity/connected_arm.entity.json",
+	"animationOutput": ":RP/animations/connected_arm.ik.animation.json",
+	"controllerOutput": ":RP/animation_controllers/connected_arm.ik.animation_controller.json",
+	"chains": [
+		{
+			"name": "arm",
+			"bones": ["bone_1", "bone_2", "bone_3"],
+			"endEffector": "ik_tip",
+			"target": "ik_target",
+			"poleTarget": "ik_pole",
+			"solver": "fabrik",
+			"iterations": 8,
+			"enableCondition": "q.property('test:ik_enabled')",
+			"blendTransition": 0.2
+		}
+	]
+}

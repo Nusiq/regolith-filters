@@ -1,0 +1,49 @@
+{
+	"format_version": "1.26.50",
+	"minecraft:entity": {
+		"description": {
+			"identifier": "test:connected_arm",
+			"is_spawnable": true,
+			"is_summonable": true,
+			"properties": {
+				"test:ik_enabled": {
+					"type": "bool",
+					"default": true,
+					"client_sync": true
+				}
+			}
+		},
+		"components": {
+			"minecraft:type_family": {
+				"family": ["connected_arm", "inanimate"]
+			},
+			"minecraft:health": {
+				"value": 20,
+				"max": 20
+			},
+			"minecraft:collision_box": {
+				"width": 0.8,
+				"height": 2.5
+			},
+			"minecraft:knockback_resistance": {
+				"value": 1.0
+			},
+			"minecraft:physics": {
+				"has_collision": true,
+				"has_gravity": true
+			}
+		},
+		"events": {
+			"test:enable_ik": {
+				"set_property": {
+					"test:ik_enabled": true
+				}
+			},
+			"test:disable_ik": {
+				"set_property": {
+					"test:ik_enabled": false
+				}
+			}
+		}
+	}
+}

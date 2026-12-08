@@ -1,0 +1,10 @@
+{
+	"description": "Bakes Bedrock Molang inverse kinematics (IK) animations and controllers from .ik.json configs.",
+	"filters": [
+		{
+			"runWith": "deno",
+			"script": "./main.ts",
+			"name": "nusiq:bake_ik"
+		}
+	]
+}

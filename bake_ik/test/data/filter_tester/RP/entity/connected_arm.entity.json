@@ -1,0 +1,59 @@
+{
+	"format_version": "1.26.50",
+	"minecraft:client_entity": {
+		"description": {
+			"identifier": "test:connected_arm",
+			"materials": {
+				"default": "entity_alphatest"
+			},
+			"textures": {
+				"default": "textures/entity/connected_arm"
+			},
+			"geometry": {
+				"default": "geometry.test.connected_arm"
+			},
+			"spawn_egg": {
+				"base_color": "#e05238",
+				"overlay_color": "#28c3af"
+			},
+			"animations": {
+				"target_demo": "animation.test.connected_arm.target_demo",
+				"ik_read_arm": "animation.test.connected_arm.ik_read.arm",
+				"ik_solve_arm": "animation.test.connected_arm.ik_solve.arm",
+				"ac.ik.arm": "controller.animation.test.connected_arm.ik.arm"
+			},
+			"scripts": {
+				"animate": [
+					{
+						"target_demo": "q.property('test:ik_enabled')"
+					},
+					"ac.ik.arm"
+				],
+				"initialize": [
+					"v.ik_arm_enabled=1;",
+					"v.ik_arm_tx=0;",
+					"v.ik_arm_ty=26;",
+					"v.ik_arm_tz=-18;",
+					"v.ik_arm_r0x=0;",
+					"v.ik_arm_r0y=0;",
+					"v.ik_arm_r0z=0;",
+					"v.ik_arm_px=0;",
+					"v.ik_arm_py=28;",
+					"v.ik_arm_pz=18;",
+					"v.ik_arm_b0_rx=0;",
+					"v.ik_arm_b0_ry=0;",
+					"v.ik_arm_b0_rz=0;",
+					"v.ik_arm_b1_rx=0;",
+					"v.ik_arm_b1_ry=0;",
+					"v.ik_arm_b1_rz=0;",
+					"v.ik_arm_b2_rx=0;",
+					"v.ik_arm_b2_ry=0;",
+					"v.ik_arm_b2_rz=0;"
+				]
+			},
+			"render_controllers": [
+				"controller.render.default"
+			]
+		}
+	}
+}

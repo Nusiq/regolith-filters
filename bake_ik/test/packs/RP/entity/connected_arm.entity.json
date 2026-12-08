@@ -1,0 +1,34 @@
+{
+	"format_version": "1.26.50",
+	"minecraft:client_entity": {
+		"description": {
+			"identifier": "test:connected_arm",
+			"materials": {
+				"default": "entity_alphatest"
+			},
+			"textures": {
+				"default": "textures/entity/connected_arm"
+			},
+			"geometry": {
+				"default": "geometry.test.connected_arm"
+			},
+			"spawn_egg": {
+				"base_color": "#e05238",
+				"overlay_color": "#28c3af"
+			},
+			"animations": {
+				"target_demo": "animation.test.connected_arm.target_demo"
+			},
+			"scripts": {
+				"animate": [
+					{
+						"target_demo": "q.property('test:ik_enabled')"
+					}
+				]
+			},
+			"render_controllers": [
+				"controller.render.default"
+			]
+		}
+	}
+}

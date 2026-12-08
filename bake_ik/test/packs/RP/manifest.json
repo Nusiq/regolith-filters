@@ -1,0 +1,17 @@
+{
+	"format_version": 2,
+	"header": {
+		"name": "bake_ik Resource Pack",
+		"description": "Resource pack of the bake_ik test project",
+		"uuid": "dcebc4c0-4d97-4520-90e5-7d2eece265f8",
+		"version": [1, 0, 0],
+		"min_engine_version": [1, 21, 0]
+	},
+	"modules": [
+		{
+			"type": "resources",
+			"uuid": "8585c111-8f4e-4f88-b644-b2355e98720e",
+			"version": [1, 0, 0]
+		}
+	]
+}
