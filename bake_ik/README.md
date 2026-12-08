@@ -74,12 +74,12 @@ Here is the simplest setup to make an arm follow a target bone:
    ]
    ```
 
-   > [!WARNING]
-   > ⚠️⚠️⚠️ **Animation order matters!** ⚠️⚠️⚠️
-   >
-   > Bedrock evaluates `scripts.animate` from top to bottom. If an animation is placed **after** `ac.ik.*`, your target moves *after* IK has already solved — so the limb won't follow it.
-   >
-   > Always keep `ac.ik.*` at the **bottom** of `scripts.animate`. Re-running `bake_ik` moves `ac.ik.*` to the end automatically *(note: it strips `//` comments from `.entity.json`)*.
+> [!WARNING]
+> ⚠️ **Animation order matters!** ⚠️
+> 
+> Bedrock evaluates `scripts.animate` from top to bottom. If an animation is placed **after** `ac.ik.*`, your target moves *after* IK has already solved — so the limb won't follow it.
+> 
+> Always keep `ac.ik.*` at the **bottom** of `scripts.animate`. Re-running `bake_ik` moves `ac.ik.*` to the end automatically *(note: it strips `//` comments from `.entity.json`)*.
 
 5. **Optional: preview live in Blockbench**
 
