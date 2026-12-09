@@ -10,6 +10,7 @@ import { dirname, fromFileUrl, join, resolve } from "jsr:@std/path@^1";
 import {
     GeoBone,
     IkRigConfig,
+    bakeIkConfigFile,
     generateIkAssets,
     getBedrockBindLocalPos,
     mcEulerToMat3,
@@ -1142,7 +1143,7 @@ Deno.test(
         );
         assertEquals(varRes.entityAnimations.ik_read_arm, undefined);
         assertEquals(
-            varRes.controllerFile.animation_controllers[
+            varRes.controllerFile!.animation_controllers[
                 "controller.animation.test.connected_arm.ik.arm"
             ].states.enabled.animations,
             ["ik_solve_arm"],
@@ -1165,7 +1166,7 @@ Deno.test(
                 },
                 makeConnectedArmGeo(),
             );
-            return res.controllerFile.animation_controllers[
+            return res.controllerFile!.animation_controllers[
                 "controller.animation.test.connected_arm.ik.arm"
             ].states;
         };
@@ -1195,6 +1196,12 @@ Deno.test(
         assert(topProps.entity, "schema missing entity property");
         assert(topProps.geometry, "schema missing geometry property");
         assert(topProps.entityFile, "schema missing entityFile property");
+        assert(
+            topProps.generateController,
+            "schema missing generateController property",
+        );
+        assertEquals(topProps.generateController.type, "boolean");
+        assertEquals(topProps.generateController.default, true);
         assert(topProps.chains, "schema missing chains property");
         assert(
             (schema.required as string[]).includes("namespace"),
@@ -1559,5 +1566,279 @@ Deno.test(
         );
 
         assertThrows(() => parseFilterArgs(["--bogus"]), Error, "Unknown");
+    },
+);
+
+Deno.test(
+    "generateController: false skips controller output and ac.ik.* entries",
+    () => {
+        const config: IkRigConfig = {
+            namespace: "test",
+            entity: "connected_arm",
+            geometry: "connected_arm.geo.json",
+            entityFile: "connected_arm.entity.json",
+            controllerOutput: "custom.rp_ac.json",
+            generateController: false,
+            chains: [
+                {
+                    name: "arm",
+                    bones: ["bone_1", "bone_2", "bone_3"],
+                    endEffector: "ik_tip",
+                    target: "ik_target",
+                    poleTarget: "ik_pole",
+                },
+            ],
+        };
+
+        const res = generateIkAssets(config, makeConnectedArmGeo());
+        assertEquals(res.controllerFile, undefined);
+        assertEquals(res.entityAnimate, []);
+        assertEquals(res.entityAnimations, {
+            ik_read_arm: "animation.test.connected_arm.ik_read.arm",
+            ik_solve_arm: "animation.test.connected_arm.ik_solve.arm",
+        });
+        assert(
+            !res.entityInit.some((s) => s.includes("ik_arm_enabled=")),
+            "generateController: false should not emit v.ik_<chain>_enabled",
+        );
+        assertEquals(res.chains[0].controllerId, undefined);
+        assertEquals(res.chains[0].controllerAlias, undefined);
+
+        const varRes = generateIkAssets(
+            {
+                ...config,
+                chains: [{ ...config.chains[0], targetSource: "variables" }],
+            },
+            makeConnectedArmGeo(),
+        );
+        assertEquals(varRes.controllerFile, undefined);
+        assertEquals(varRes.entityAnimations, {
+            ik_solve_arm: "animation.test.connected_arm.ik_solve.arm",
+        });
+
+        const resolved = resolveIkConfigPaths(
+            "data/bake_ik/connected_arm.ik.json",
+            config,
+        );
+        assertEquals(resolved.ctrlOutPath, undefined);
+
+        const existingWithAc = {
+            format_version: "1.26.50",
+            "minecraft:client_entity": {
+                description: {
+                    identifier: "test:connected_arm",
+                    animations: {
+                        idle: "animation.test.connected_arm.idle",
+                        "ac.ik.arm":
+                            "controller.animation.test.connected_arm.ik.arm",
+                    },
+                    scripts: {
+                        initialize: ["v.user=1;", "v.ik_arm_enabled=1;"],
+                        animate: ["idle", "ac.ik.arm"],
+                    },
+                },
+            },
+        };
+        const stripped = patchEntityJson(existingWithAc, res, config);
+        const strippedDesc = stripped["minecraft:client_entity"].description;
+        assertEquals(strippedDesc.animations, {
+            idle: "animation.test.connected_arm.idle",
+            ik_read_arm: "animation.test.connected_arm.ik_read.arm",
+            ik_solve_arm: "animation.test.connected_arm.ik_solve.arm",
+        });
+        assertEquals(strippedDesc.scripts.animate, ["idle"]);
+        assertEquals(strippedDesc.scripts.initialize[0], "v.user=1;");
+        assert(
+            !strippedDesc.scripts.initialize.some((s: string) =>
+                s.includes("ik_arm_enabled="),
+            ),
+        );
+
+        const minimal = patchEntityJson({}, res, config);
+        assertEquals(minimal.format_version, undefined);
+        const minimalDesc = minimal["minecraft:client_entity"].description;
+        assertEquals(minimalDesc.animations, {
+            ik_read_arm: "animation.test.connected_arm.ik_read.arm",
+            ik_solve_arm: "animation.test.connected_arm.ik_solve.arm",
+        });
+        assertEquals(minimalDesc.scripts.animate, undefined);
+        assert(Array.isArray(minimalDesc.scripts.initialize));
+    },
+);
+
+Deno.test(
+    "bakeIkConfigFile creates minimal entityFile when missing and honors generateController: false",
+    () => {
+        const tempDir = Deno.makeTempDirSync({ prefix: "bake_ik_test_" });
+        try {
+            const geoPath = join(tempDir, "connected_arm.geo.json");
+            Deno.writeTextFileSync(
+                geoPath,
+                JSON.stringify(makeConnectedArmGeo(), null, "\t"),
+            );
+
+            // 1. Dry-run on a missing entityFile creates no files or directories.
+            const dryConfigPath = join(tempDir, "dry.ik.json");
+            const dryEntityPath = join(tempDir, "missing_dry/arm.entity.json");
+            Deno.writeTextFileSync(
+                dryConfigPath,
+                JSON.stringify({
+                    namespace: "test",
+                    entity: "connected_arm",
+                    geometry: "connected_arm.geo.json",
+                    entityFile: "missing_dry/arm.entity.json",
+                    chains: [
+                        {
+                            name: "arm",
+                            bones: ["bone_1", "bone_2", "bone_3"],
+                            endEffector: "ik_tip",
+                            target: "ik_target",
+                            poleTarget: "ik_pole",
+                        },
+                    ],
+                }),
+            );
+            const dryRes = bakeIkConfigFile(dryConfigPath, { dryRun: true });
+            assertEquals(dryRes.entityCreated, true);
+            assertEquals(dryRes.entityPath, dryEntityPath);
+            for (const p of [
+                join(tempDir, "missing_dry"),
+                dryRes.animationPath,
+                dryRes.controllerPath!,
+                dryEntityPath,
+            ]) {
+                assertThrows(() => Deno.statSync(p), Deno.errors.NotFound);
+            }
+
+            // 2. Missing entityFile with default generateController creates minimal entity JSON + controller, then updates idempotently.
+            const defaultConfigPath = join(tempDir, "default.ik.json");
+            Deno.writeTextFileSync(
+                defaultConfigPath,
+                JSON.stringify({
+                    namespace: "test",
+                    entity: "connected_arm",
+                    geometry: "connected_arm.geo.json",
+                    entityFile: "nested/default_arm.entity.json",
+                    chains: [
+                        {
+                            name: "arm",
+                            bones: ["bone_1", "bone_2", "bone_3"],
+                            endEffector: "ik_tip",
+                            target: "ik_target",
+                            poleTarget: "ik_pole",
+                        },
+                    ],
+                }),
+            );
+            const first = bakeIkConfigFile(defaultConfigPath);
+            assertEquals(first.entityCreated, true);
+            assert(first.controllerPath !== undefined);
+            Deno.statSync(first.animationPath);
+            Deno.statSync(first.controllerPath);
+            const firstEntityText = Deno.readTextFileSync(first.entityPath);
+            const firstEntityJson = JSON.parse(firstEntityText);
+            assertEquals(firstEntityJson.format_version, undefined);
+            assertEquals(
+                firstEntityJson["minecraft:client_entity"].description
+                    .animations,
+                {
+                    ik_read_arm: "animation.test.connected_arm.ik_read.arm",
+                    ik_solve_arm: "animation.test.connected_arm.ik_solve.arm",
+                    "ac.ik.arm":
+                        "controller.animation.test.connected_arm.ik.arm",
+                },
+            );
+            assertEquals(
+                firstEntityJson["minecraft:client_entity"].description.scripts
+                    .animate,
+                ["ac.ik.arm"],
+            );
+
+            const second = bakeIkConfigFile(defaultConfigPath);
+            assertEquals(second.entityCreated, false);
+            assertEquals(second.patchedEntity, first.patchedEntity);
+            assertEquals(
+                Deno.readTextFileSync(second.entityPath),
+                firstEntityText,
+            );
+
+            // 3. Missing entityFile + generateController: false skips .rp_ac.json and scripts.animate.
+            const noCtrlDir = join(tempDir, "nocontroller");
+            Deno.mkdirSync(noCtrlDir, { recursive: true });
+            const noCtrlConfigPath = join(noCtrlDir, "arm.ik.json");
+            Deno.writeTextFileSync(
+                noCtrlConfigPath,
+                JSON.stringify({
+                    namespace: "test",
+                    entity: "connected_arm",
+                    geometry: "../connected_arm.geo.json",
+                    entityFile: "entity/arm.entity.json",
+                    generateController: false,
+                    chains: [
+                        {
+                            name: "arm",
+                            bones: ["bone_1", "bone_2", "bone_3"],
+                            endEffector: "ik_tip",
+                            target: "ik_target",
+                            poleTarget: "ik_pole",
+                        },
+                    ],
+                }),
+            );
+            const noCtrl = bakeIkConfigFile(noCtrlConfigPath);
+            assertEquals(noCtrl.entityCreated, true);
+            assertEquals(noCtrl.controllerPath, undefined);
+            Deno.statSync(noCtrl.animationPath);
+            assertThrows(
+                () => Deno.statSync(join(noCtrlDir, "connected_arm.ik.rp_ac.json")),
+                Deno.errors.NotFound,
+            );
+            const noCtrlEntity = JSON.parse(
+                Deno.readTextFileSync(noCtrl.entityPath),
+            );
+            assertEquals(noCtrlEntity.format_version, undefined);
+            assertEquals(
+                noCtrlEntity["minecraft:client_entity"].description.animations,
+                {
+                    ik_read_arm: "animation.test.connected_arm.ik_read.arm",
+                    ik_solve_arm: "animation.test.connected_arm.ik_solve.arm",
+                },
+            );
+            assertEquals(
+                noCtrlEntity["minecraft:client_entity"].description.scripts
+                    .animate,
+                undefined,
+            );
+
+            // 4. Existing malformed entity JSON reports parse error rather than silently overwriting.
+            const badEntityPath = join(tempDir, "bad.entity.json");
+            const badConfigPath = join(tempDir, "bad.ik.json");
+            Deno.writeTextFileSync(badEntityPath, "{ invalid json");
+            Deno.writeTextFileSync(
+                badConfigPath,
+                JSON.stringify({
+                    namespace: "test",
+                    entity: "connected_arm",
+                    geometry: "connected_arm.geo.json",
+                    entityFile: "bad.entity.json",
+                    chains: [
+                        {
+                            name: "arm",
+                            bones: ["bone_1", "bone_2", "bone_3"],
+                            endEffector: "ik_tip",
+                            target: "ik_target",
+                            poleTarget: "ik_pole",
+                        },
+                    ],
+                }),
+            );
+            assertThrows(
+                () => bakeIkConfigFile(badConfigPath),
+                Error,
+                "Failed to parse entity JSON",
+            );
+        } finally {
+            Deno.removeSync(tempDir, { recursive: true });
+        }
     },
 );

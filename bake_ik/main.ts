@@ -73,6 +73,8 @@ export interface IkRigConfig {
     animationOutput?: string;
     /** Output animation controller file path (default `${entity}.ik.rp_ac.json`). */
     controllerOutput?: string;
+    /** Whether to generate an animation controller file and register ac.ik.* entries (default true). */
+    generateController?: boolean;
     /** IK chains attached to this entity. */
     chains: IkChainConfig[];
 }
@@ -107,10 +109,10 @@ export interface GeneratedChainInfo {
     solveMolang: string;
     readAnimationId?: string;
     solveAnimationId: string;
-    controllerId: string;
+    controllerId?: string;
     readAlias?: string;
     solveAlias: string;
-    controllerAlias: string;
+    controllerAlias?: string;
     bones: ResolvedBone[];
     endEffectorPos: Vec3;
     targetRest: Vec3;
@@ -126,7 +128,7 @@ export interface GeneratedChainInfo {
 
 export interface IkGenerationResult {
     animationFile: Record<string, any>;
-    controllerFile: Record<string, any>;
+    controllerFile?: Record<string, any>;
     entityInit: string[];
     entityAnimations: Record<string, string>;
     entityAnimate: string[];
@@ -1744,6 +1746,7 @@ export function generateIkAssets(
         throw new Error("IK rig config must specify at least one chain.");
     }
 
+    const generateController = config.generateController ?? true;
     const geometry = parseGeoGeometry(geoJson, config.geometryId);
     const geoBones: GeoBone[] = geometry.bones ?? [];
     const boneMap = new Map<string, GeoBone>();
@@ -2041,7 +2044,9 @@ export function generateIkAssets(
         const solveMolang = ancestorMb.toString() + coreSolveMolang;
 
         // Initialize all IK variables cleanly on spawn so Bedrock emits zero unknown-variable errors.
-        entityInit.push(`${prefix}enabled=${defaultEnabled ? 1 : 0};`);
+        if (generateController) {
+            entityInit.push(`${prefix}enabled=${defaultEnabled ? 1 : 0};`);
+        }
         entityInit.push(`${prefix}tx=${fmtNum(targetRest[0])};`);
         entityInit.push(`${prefix}ty=${fmtNum(targetRest[1])};`);
         entityInit.push(`${prefix}tz=${fmtNum(targetRest[2])};`);
@@ -2081,12 +2086,6 @@ export function generateIkAssets(
 
         const solveAnimAlias = `ik_solve_${chainIdent}`;
         const solveAnimId = `animation.${config.namespace}.${config.entity}.ik_solve.${chainIdent}`;
-        const ctrlAlias = `ac.ik.${chainIdent}`;
-        const ctrlId = `controller.animation.${config.namespace}.${config.entity}.ik.${chainIdent}`;
-        const blend = chain.blendTransition ?? 0.15;
-        const enableCond = (chain.enableCondition ?? `${prefix}enabled`)
-            .trim()
-            .toLowerCase();
 
         // Pass 1 (bone targetSource): capture live animated offsets via `this` without modifying target/pole/ancestors.
         // Subtract bind-pose local position (Bedrock `this` includes it), whereas `this` on rotation already equals `bindRotation + delta`.
@@ -2184,28 +2183,38 @@ export function generateIkAssets(
         };
         entityAnimations[solveAnimAlias] = solveAnimId;
 
-        const enabledAnimations = readAnimAlias
-            ? [readAnimAlias, solveAnimAlias]
-            : [solveAnimAlias];
-        animationControllers[ctrlId] = {
-            initial_state: defaultEnabled ? "enabled" : "disabled",
-            states: {
-                disabled: {
-                    blend_transition: blend,
-                    transitions: [{ enabled: enableCond }],
+        let ctrlAlias: string | undefined;
+        let ctrlId: string | undefined;
+        if (generateController) {
+            ctrlAlias = `ac.ik.${chainIdent}`;
+            ctrlId = `controller.animation.${config.namespace}.${config.entity}.ik.${chainIdent}`;
+            const blend = chain.blendTransition ?? 0.15;
+            const enableCond = (chain.enableCondition ?? `${prefix}enabled`)
+                .trim()
+                .toLowerCase();
+            const enabledAnimations = readAnimAlias
+                ? [readAnimAlias, solveAnimAlias]
+                : [solveAnimAlias];
+            animationControllers[ctrlId] = {
+                initial_state: defaultEnabled ? "enabled" : "disabled",
+                states: {
+                    disabled: {
+                        blend_transition: blend,
+                        transitions: [{ enabled: enableCond }],
+                    },
+                    enabled: {
+                        animations: enabledAnimations,
+                        blend_transition: blend,
+                        transitions: [
+                            { disabled: negateMolangCondition(enableCond) },
+                        ],
+                    },
                 },
-                enabled: {
-                    animations: enabledAnimations,
-                    blend_transition: blend,
-                    transitions: [
-                        { disabled: negateMolangCondition(enableCond) },
-                    ],
-                },
-            },
-        };
+            };
 
-        entityAnimations[ctrlAlias] = ctrlId;
-        entityAnimate.push(ctrlAlias);
+            entityAnimations[ctrlAlias] = ctrlId;
+            entityAnimate.push(ctrlAlias);
+        }
 
         generatedChains.push({
             name: chain.name,
@@ -2234,10 +2243,12 @@ export function generateIkAssets(
             format_version: "1.8.0",
             animations,
         },
-        controllerFile: {
-            format_version: "1.10.0",
-            animation_controllers: animationControllers,
-        },
+        controllerFile: generateController
+            ? {
+                  format_version: "1.10.0",
+                  animation_controllers: animationControllers,
+              }
+            : undefined,
         entityInit,
         entityAnimations,
         entityAnimate,
@@ -2297,7 +2308,12 @@ export function patchEntityJson(
         (entry) =>
             typeof entry !== "string" || !/^(?:v|variable)\.ik_/i.test(entry),
     );
-    desc.scripts.initialize = [...userInit, ...generated.entityInit];
+    const nextInit = [...userInit, ...generated.entityInit];
+    if (nextInit.length > 0) {
+        desc.scripts.initialize = nextInit;
+    } else {
+        delete desc.scripts.initialize;
+    }
 
     const existingAnimate: any[] = Array.isArray(desc.scripts.animate)
         ? desc.scripts.animate
@@ -2308,7 +2324,12 @@ export function patchEntityJson(
         }
         return true;
     });
-    desc.scripts.animate = [...userAnimate, ...generated.entityAnimate];
+    const nextAnimate = [...userAnimate, ...generated.entityAnimate];
+    if (nextAnimate.length > 0) {
+        desc.scripts.animate = nextAnimate;
+    } else {
+        delete desc.scripts.animate;
+    }
 
     // Strip only legacy generated pre_animation solver blobs while preserving user pre_animation scripts.
     if (Array.isArray(desc.scripts.pre_animation)) {
@@ -2327,6 +2348,10 @@ export function patchEntityJson(
         } else {
             delete desc.scripts.pre_animation;
         }
+    }
+
+    if (Object.keys(desc.scripts).length === 0) {
+        delete desc.scripts;
     }
 
     return out;
@@ -2373,6 +2398,7 @@ export function resolveIkConfigPaths(
             `IK config "${configPath}" is missing required field "entityFile".`,
         );
     }
+    const generateController = config.generateController ?? true;
     return {
         absConfigPath,
         configDir,
@@ -2394,16 +2420,18 @@ export function resolveIkConfigPaths(
             configDir,
             workRoot,
         ),
-        ctrlOutPath: resolveConfigPath(
-            config.controllerOutput ?? `${config.entity}.ik.rp_ac.json`,
-            configPath,
-            configDir,
-            workRoot,
-        ),
+        ctrlOutPath: generateController
+            ? resolveConfigPath(
+                  config.controllerOutput ?? `${config.entity}.ik.rp_ac.json`,
+                  configPath,
+                  configDir,
+                  workRoot,
+              )
+            : undefined,
     };
 }
 
-/** Bakes a `.ik.json` config into animation, animation controller, and patched `.entity.json`. */
+/** Bakes a `.ik.json` config into animation, optional animation controller, and created/patched `.entity.json`. */
 export function bakeIkConfigFile(
     configPath: string,
     options: { dryRun?: boolean } = {},
@@ -2420,27 +2448,45 @@ export function bakeIkConfigFile(
     const geoJson = JSONC.parse(Deno.readTextFileSync(geoPath));
     const generated = generateIkAssets(config, geoJson);
 
-    let entityJson: any;
+    let entityJson: any = {};
+    let entityCreated = false;
+    let rawEntityText: string | null = null;
     try {
-        entityJson = JSONC.parse(Deno.readTextFileSync(entityPath));
+        rawEntityText = Deno.readTextFileSync(entityPath);
     } catch (err) {
-        throw new Error(
-            `Failed to read entity JSON at ${entityPath}: ${err instanceof Error ? err.message : String(err)}`,
-        );
+        if (err instanceof Deno.errors.NotFound) {
+            entityCreated = true;
+        } else {
+            throw new Error(
+                `Failed to read entity JSON at ${entityPath}: ${err instanceof Error ? err.message : String(err)}`,
+            );
+        }
+    }
+    if (rawEntityText !== null) {
+        try {
+            entityJson = JSONC.parse(rawEntityText);
+        } catch (err) {
+            throw new Error(
+                `Failed to parse entity JSON at ${entityPath}: ${err instanceof Error ? err.message : String(err)}`,
+            );
+        }
     }
     const patchedEntity = patchEntityJson(entityJson, generated, config);
 
     if (!options.dryRun) {
         Deno.mkdirSync(dirname(animOutPath), { recursive: true });
-        Deno.mkdirSync(dirname(ctrlOutPath), { recursive: true });
         Deno.writeTextFileSync(
             animOutPath,
             JSON.stringify(generated.animationFile, null, "\t") + "\n",
         );
-        Deno.writeTextFileSync(
-            ctrlOutPath,
-            JSON.stringify(generated.controllerFile, null, "\t") + "\n",
-        );
+        if (ctrlOutPath && generated.controllerFile) {
+            Deno.mkdirSync(dirname(ctrlOutPath), { recursive: true });
+            Deno.writeTextFileSync(
+                ctrlOutPath,
+                JSON.stringify(generated.controllerFile, null, "\t") + "\n",
+            );
+        }
+        Deno.mkdirSync(dirname(entityPath), { recursive: true });
         Deno.writeTextFileSync(
             entityPath,
             JSON.stringify(patchedEntity, null, "\t") + "\n",
@@ -2452,6 +2498,7 @@ export function bakeIkConfigFile(
         animationPath: animOutPath,
         controllerPath: ctrlOutPath,
         entityPath,
+        entityCreated,
         generated,
         patchedEntity,
     };
@@ -2569,8 +2616,13 @@ if (import.meta.main) {
     for (const target of targets) {
         const res = bakeIkConfigFile(target, { dryRun: parsed.dryRun });
         const verb = parsed.dryRun ? "[dry-run] Would bake" : "Baked";
+        const outputs = [relative(Deno.cwd(), res.animationPath)];
+        if (res.controllerPath) {
+            outputs.push(relative(Deno.cwd(), res.controllerPath));
+        }
+        const entityAction = res.entityCreated ? "created" : "patched";
         console.log(
-            `${verb} ${relative(Deno.cwd(), res.configPath)} -> ${relative(Deno.cwd(), res.animationPath)}, ${relative(Deno.cwd(), res.controllerPath)}, patched ${relative(Deno.cwd(), res.entityPath)}`,
+            `${verb} ${relative(Deno.cwd(), res.configPath)} -> ${outputs.join(", ")}, ${entityAction} ${relative(Deno.cwd(), res.entityPath)}`,
         );
     }
 }

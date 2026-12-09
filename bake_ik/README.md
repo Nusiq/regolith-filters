@@ -115,12 +115,13 @@ Paths below are relative to the `.ik.json` file by default, or start with `:` to
 - **`namespace`** *(required)*: namespace used inside generated animation and controller identifiers (e.g. `"my_pack"` -> `"animation.my_pack.my_mob.ik_solve.arm"`).
 - **`entity`** *(required)*: short name used inside generated animation/controller IDs and default output filenames.
 - **`geometry`** *(required)*: path to `.geo.json`.
-- **`entityFile`** *(required)*: path to `.entity.json` to update.
+- **`entityFile`** *(required)*: path to `.entity.json` to update; if the file does not exist yet, `bake_ik` creates a minimal `.entity.json` with only the generated IK entries (useful for keeping IK separate and merging into a main `.entity.json`, e.g. with ModularMC `onConflict: "merge"`).
 - **`chains`** *(required)*: list of IK chains on this entity.
 - **`$schema`**: optional path to `ik.schema.json` for editor autocomplete.
 - **`geometryId`**: geometry name to pick if `.geo.json` has more than one (default: first).
 - **`animationOutput`**: where to write the generated animation file (default: `<entity>.ik.animation.json` next to the config).
-- **`controllerOutput`**: where to write the generated controller file (default: `<entity>.ik.rp_ac.json` next to the config).
+- **`controllerOutput`**: where to write the generated controller file (default: `<entity>.ik.rp_ac.json` next to the config; ignored when `generateController` is `false`).
+- **`generateController`**: if `false`, skips generating the animation controller file and `ac.ik.*` entries in `entityFile` so you can trigger `ik_read_<chain>` / `ik_solve_<chain>` from your own animation controller (default `true`).
 
 ### Per-chain options
 - **`name`** *(required)*: short chain name used in variables and animation/controller IDs (e.g. `arm`).

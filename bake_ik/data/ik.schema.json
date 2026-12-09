@@ -33,7 +33,7 @@
 		"entityFile": {
 			"type": "string",
 			"minLength": 1,
-			"description": "Client entity JSON path to patch in place (relative to this config by default, or starting with : for Regolith's root, e.g. :RP/...)."
+			"description": "Client entity JSON path to patch in place, or create with only the generated IK entries if it does not exist yet (relative to this config by default, or starting with : for Regolith's root, e.g. :RP/...)."
 		},
 		"animationOutput": {
 			"type": "string",
@@ -43,7 +43,12 @@
 		"controllerOutput": {
 			"type": "string",
 			"minLength": 1,
-			"description": "Output IK animation controller file path (relative to this config by default, or starting with : for Regolith's root; default: \"<entity>.ik.rp_ac.json\")."
+			"description": "Output IK animation controller file path (relative to this config by default, or starting with : for Regolith's root; default: \"<entity>.ik.rp_ac.json\"; ignored when generateController is false)."
+		},
+		"generateController": {
+			"type": "boolean",
+			"default": true,
+			"description": "Whether to generate the animation controller file and register ac.ik.* entries in entityFile. Set to false when activating ik_read/ik_solve from a custom animation controller."
 		},
 		"chains": {
 			"type": "array",
